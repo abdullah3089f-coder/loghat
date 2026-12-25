@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>لغت‌بازی</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#5137c9">
+<meta name="claude:search" content="اپ حفظ لغات انگلیسی با فهرست قابل مرتب‌سازی، مرور، افزودن لغت و بازی سه‌جانه با رکورد. English vocabulary app with word list, review and quiz game.">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f1fb;--card:#fff;--ink:#231d45;--mute:#6a648a;--main:#5137c9;--on:#fff;--line:#d8d2f0;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141126;--card:#201c3a;--ink:#ece9fb;--mute:#a7a1c9;--main:#a996ff;--on:#17103d;--line:#38315f;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#141126;--card:#201c3a;--ink:#ece9fb;--mute:#a7a1c9;--main:#a996ff;--on:#17103d;--line:#38315f;color-scheme:dark}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Vazirmatn,Tahoma,sans-serif}
+main{max-width:460px;margin:auto;padding:14px}
+textarea{width:100%;min-height:110px}
+button,input,select,textarea{font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 12px}
+button{cursor:pointer}
+.p{background:var(--main);color:var(--on);border-color:var(--main)}
+.row{display:flex;gap:8px;margin:8px 0}.row>*{flex:1;min-width:0}
+.col>*{display:block;width:100%;margin:8px 0}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+.w{font-size:2.2rem;font-weight:700;text-align:center;overflow-wrap:anywhere}
+.c{text-align:center}
+small{color:var(--mute)}
+.item{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+.item div{flex:1;min-width:0;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<div class="c" id="top"></div>
+<nav class="row" id="nav"></nav>
+<section id="view"></section>
+</main>
+<script>
+const seed=[["achieve","دست یافتن"],["borrow","قرض گرفتن"],["journey","سفر"],["improve","بهتر کردن"],["ancient","باستانی"],["decide","تصمیم گرفتن"],["available","در دسترس"],["curious","کنجکاو"],["weather","آب‌وهوا"],["often","اغلب"]];
+let data={words:seed.map(([en,fa],i)=>({en,fa,ex:'',t:i,miss:0,due:0,lv:0})),best:0};
+try{const s=JSON.parse(localStorage.getItem('vg'));if(s&&Array.isArray(s.words))data=s}catch(e){}
+const save=()=>{try{localStorage.setItem('vg',JSON.stringify(data))}catch(e){}};
+const V=document.getElementById('view'),fa=n=>n.toLocaleString('fa');
+const names={list:'لغات',rev:'مرور',add:'افزودن',game:'بازی'};
+let tab='list',sort='new',q='',edit=null,cur,open,game,cat='',hard=false,seen=[],reverse=false;
+const day=(n=0)=>{const d=new Date();d.setDate(d.getDate()-n);return d.toDateString()};
+data.log=data.log||{};
+function done(w){const l=data.log[day()]=data.log[day()]||[];if(!l.includes(w.t))l.push(w.t)}
+function top_(){const n=(data.log[day()]||[]).length,ok=i=>(data.log[day(i)]||[]).length>=10;let s=ok(0)?1:0;for(let i=1;ok(i);i++)s++;document.getElementById('top').textContent='مجموع لغات: '+fa(data.words.length)+' | امروز: '+fa(n)+' از '+fa(10)+' | روزهای پیاپی: '+fa(s)}
+function speak(en){if(!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(en);u.lang='en-US';speechSynthesis.cancel();speechSynthesis.speak(u)}
+const sound=w=>btn('🔊',()=>speak(w.en));
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text||'';if(cls)e.className=cls;return e}
+function btn(t,f,c){const b=el('button',t,c);b.onclick=f;return b}
+function row(...x){const d=el('div','','row');d.append(...x);return d}
+function input(ph,val,ltr){const i=el('input');i.placeholder=ph;i.value=val||'';if(ltr)i.dir='ltr';return i}
+const shuffle=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+function go(t){tab=t;edit=null;hard=false;seen=[];if(t==='rev')pick();if(t==='game')game=null;draw()}
+function draw(){
+top_();
+document.getElementById('nav').replaceChildren(...Object.keys(names).map(k=>btn(names[k],()=>go(k),k===tab?'p':'')));
+V.replaceChildren();({list,rev,add,game:play})[tab]()}
+function list(){
+const s=el('select');[['new','جدیدترین'],['old','قدیمی‌ترین'],['az','ترتیب الفبا'],['miss','بیشترین اشتباه']].forEach(([v,n])=>{const o=el('option',n);o.value=v;s.append(o)});
+s.value=sort;const f=input('جست‌وجو',q),box=el('div','','box');
+const g=el('select');['',...new Set(data.words.map(w=>w.cat).filter(Boolean))].forEach(c=>{const o=el('option',c||'همه‌ی دسته‌ها');o.value=c;g.append(o)});g.value=cat;if(g.value!==cat)cat=g.value='';g.onchange=()=>{cat=g.value;fill()};
+const fill=()=>{const by={new:(a,b)=>b.t-a.t,old:(a,b)=>a.t-b.t,az:(a,b)=>a.en.localeCompare(b.en),miss:(a,b)=>b.miss-a.miss};
+const k=q.toLowerCase(),l=data.words.filter(w=>(!cat||w.cat===cat)&&(w.en.toLowerCase().includes(k)||w.fa.includes(q))).sort(by[sort]);
+box.replaceChildren(el('small','تعداد: '+fa(l.length)),...l.map(w=>{const d=el('div','','item'),t=el('div'),en=el('b',w.en);en.dir='ltr';t.append(en,el('div',w.fa));if(w.ex){const x=el('small',w.ex);x.dir='auto';t.append(x)}if(w.miss)t.append(el('small',' اشتباه: '+fa(w.miss)));
+const del=btn('حذف',()=>{if(del.dataset.sure){data.words.splice(data.words.indexOf(w),1);save();top_();fill()}else{del.dataset.sure=1;del.textContent='مطمئن؟'}});
+d.append(t,sound(w),btn('ویرایش',()=>{edit=w;tab='add';draw()}),del);return d}))};
+s.onchange=()=>{sort=s.value;fill()};f.oninput=()=>{q=f.value.trim();fill()};
+V.append(row(f,s),g,box);fill()}
+function add(){
+const w=edit,a=input('English word',w&&w.en,1),b=input('معنی فارسی',w&&w.fa),c=input('Example (اختیاری)',w&&w.ex,1),k=input('دسته، مثلاً سفر (اختیاری)',w&&w.cat),m=el('p'),d=el('div','','col box');
+d.append(a,b,c,k,btn(w?'ذخیره':'افزودن',()=>{const en=a.value.trim(),f=b.value.trim();
+if(!en||!f){m.textContent='کلمه و معنی را بنویسید.';return}
+if(data.words.some(x=>x!==w&&x.en.toLowerCase()===en.toLowerCase())){m.textContent='این لغت قبلاً اضافه شده است.';return}
+if(w){Object.assign(w,{en,fa:f,ex:c.value.trim(),cat:k.value.trim()});save();go('list')}
+else{data.words.push({en,fa:f,ex:c.value.trim(),cat:k.value.trim(),t:Date.now(),miss:0,due:0,lv:0});save();top_();a.value=b.value=c.value='';m.textContent='اضافه شد.'}},'p'),m);
+V.append(d);if(!w)extra()}
+function extra(){
+const many=el('textarea'),m=el('p'),d=el('div','','col box');many.dir='auto';many.placeholder='apple = سیب';
+d.append(el('b','افزودن گروهی (هر سطر: لغت = معنی)'),many,btn('افزودن همه',()=>{let n=0;many.value.split('\n').forEach(line=>{const [en,...r]=line.split('='),f=r.join('=').trim(),e=en.trim();if(e&&f&&!data.words.some(x=>x.en.toLowerCase()===e.toLowerCase())){data.words.push({en:e,fa:f,ex:'',cat:'',t:Date.now()+n,miss:0,due:0,lv:0});n++}});save();top_();m.textContent='اضافه شد: '+fa(n)}),m);
+const area=el('textarea'),info=el('p'),p=el('div','','col box');area.dir='ltr';
+p.append(el('b','پشتیبان‌گیری'),btn('ساختن متن پشتیبان',()=>{area.value=JSON.stringify(data);area.select();info.textContent='تمام متن را کاپی کنید و جای امن نگه دارید.'}),area,btn('بازگرداندن از متن',()=>{try{const s=JSON.parse(area.value);if(!s.words.every(x=>typeof x.en==='string'&&typeof x.fa==='string'))throw 0;let n=0;s.words.forEach(x=>{if(!data.words.some(y=>y.en.toLowerCase()===x.en.toLowerCase())){data.words.push({ex:'',t:Date.now()+n,miss:0,due:0,lv:0,...x});n++}});data.best=Math.max(data.best,s.best||0);save();top_();info.textContent='لغت‌های برگشته: '+fa(n)}catch(e){info.textContent='این متن پشتیبان درست نیست.'}}),info);
+V.append(d,p)}
+function pick(){cur=hard?data.words.filter(w=>w.miss&&!seen.includes(w)).sort((a,b)=>b.miss-a.miss)[0]:data.words.filter(w=>w.due<=Date.now()).sort((a,b)=>a.due-b.due)[0];open=false}
+function rev(){
+V.append(btn(hard?'برگشت به مرور عادی':'تمرین اشتباه‌ها',()=>{hard=!hard;seen=[];pick();draw()}));
+const d=el('div','','box c');V.append(d);
+if(!cur){d.append(el('p','فعلاً لغتی برای مرور نیست. لغت جدید اضافه کنید یا بعداً برگردید.'));return}
+const t=el('div',cur.en,'w');t.dir='ltr';d.append(t,sound(cur));
+if(!open){V.append(row(btn('نمایش معنی',()=>{open=true;draw()},'p')));return}
+d.append(el('h2',cur.fa),el('p',cur.ex));
+const ans=ok=>{cur.lv=ok?Math.min(cur.lv+1,4):0;if(!ok)cur.miss++;done(cur);seen.push(cur);cur.due=Date.now()+(ok?[0,1,3,7,14][cur.lv]*864e5:60000);save();pick();draw()};
+V.append(row(btn('بلد نبودم',()=>ans(false)),btn('بلد بودم',()=>ans(true),'p')))}
+function ask(){const w=shuffle(data.words.filter(x=>x!==game.w))[0],key=reverse?'en':'fa',others=shuffle([...new Set(data.words.filter(x=>x.fa!==w.fa).map(x=>x[key]))]).slice(0,3);game.w=w;game.ans=w[key];game.opts=shuffle([w[key],...others]);game.sel=null}
+function play(){
+const d=el('div','','box c');V.append(d);
+if(!game||!game.lives){
+if(game)d.append(el('h2','بازی تمام شد. امتیاز شما: '+fa(game.score)));
+d.append(el('p','بالاترین رکورد: '+fa(data.best)));
+if(new Set(data.words.map(x=>x.fa)).size<4){d.append(el('p','برای بازی حداقل ۴ لغت با معنی‌های متفاوت لازم است.'));return}
+d.append(btn(reverse?'حالت: فارسی ← انگلیسی':'حالت: انگلیسی ← فارسی',()=>{reverse=!reverse;game=null;draw()}));
+d.append(btn('شروع بازی',()=>{game={lives:3,score:0};ask();draw()},'p'));return}
+d.append(el('div','❤️'.repeat(game.lives)+'  امتیاز: '+fa(game.score)+'  رکورد: '+fa(data.best)));
+const t=el('div',reverse?game.w.fa:game.w.en,'w');t.dir='auto';d.append(t);if(!reverse||game.sel!==null)d.append(sound(game.w));
+const o=el('div','','col');V.append(o);
+game.opts.forEach(f=>{const mark=game.sel===null?'':f===game.ans?'✅ ':f===game.sel?'❌ ':'';
+const b=btn(mark+f,()=>{game.sel=f;if(f===game.ans){done(game.w);game.score++;data.best=Math.max(data.best,game.score)}else{game.lives--;game.w.miss++}save();draw()});b.disabled=game.sel!==null;o.append(b)});
+if(game.sel!==null)o.append(btn(game.lives?'سؤال بعدی':'دیدن نتیجه',()=>{if(game.lives)ask();draw()},'p'))}
+draw();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+</body>
+</html>
