@@ -1,0 +1,74 @@
+name: APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - run: |
+          P=b/app/src/main
+          mkdir -p $P/assets $P/res/drawable $P/java/com/abdullah/loghat
+          cp index.html $P/assets/
+          cp icon-192.png $P/res/drawable/icon.png
+          cat > b/settings.gradle <<'E'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          E
+          cat > b/app/build.gradle <<'E'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android {
+            namespace 'com.abdullah.loghat'
+            compileSdk 35
+            defaultConfig { minSdk 24; targetSdk 34; versionCode 1; versionName '1.0' }
+          }
+          E
+          cat > $P/AndroidManifest.xml <<'E'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+            <application android:label="لغت‌بازی" android:icon="@drawable/icon" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          E
+          cat > $P/java/com/abdullah/loghat/MainActivity.java <<'E'
+          package com.abdullah.loghat;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.speech.tts.TextToSpeech;
+          import android.webkit.*;
+          import java.util.Locale;
+          public class MainActivity extends Activity {
+            TextToSpeech tts;
+            protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              tts = new TextToSpeech(this, s -> { if (s == TextToSpeech.SUCCESS) tts.setLanguage(Locale.US); });
+              WebView w = new WebView(this);
+              w.getSettings().setJavaScriptEnabled(true);
+              w.getSettings().setDomStorageEnabled(true);
+              w.addJavascriptInterface(this, "Android");
+              w.setWebViewClient(new WebViewClient() {
+                public void onPageFinished(WebView v, String url) {
+                  v.evaluateJavascript("window.SpeechSynthesisUtterance=function(t){this.text=t};Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{cancel(){},speak(u){Android.speak(u.text)}}})", null);
+                }
+              });
+              w.loadUrl("file:///android_asset/index.html");
+              setContentView(w);
+            }
+            @JavascriptInterface
+            public void speak(String t) { tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "w"); }
+          }
+          E
+          cd b && gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: {name: loghat-apk, path: b/app/build/outputs/apk/debug/app-debug.apk}
